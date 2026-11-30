@@ -279,38 +279,42 @@ def test_repetitions_midnight_with_extent_keep_time(
     ) != test_controller.fmt_user(datetime(2026, 3, 20, 0, 0))
 
 
-def test_urgency_age_uses_created_while_recent_uses_modified(isolated_env, freeze_at):
+def test_urgency_age_and_recent_both_use_modified(isolated_env, freeze_at):
+    """README 2.13: age and recent both run from the last modification, so
+    touching a task resets them; when it was created doesn't matter."""
     urgency = UrgencyComputer(isolated_env)
 
     with freeze_at("2025-01-11 12:00:00"):
-        now_seconds = int(datetime.now().timestamp())
-        created_seconds = int(datetime(2025, 1, 1, 12, 0, 0).timestamp())
-        modified_seconds = int(datetime(2025, 1, 10, 12, 0, 0).timestamp())
+        now = datetime.now()
+        now_seconds = int(now.timestamp())
+        created_seconds = int((now - timedelta(days=300)).timestamp())
+        stale_seconds = int((now - timedelta(days=60)).timestamp())
+        touched_seconds = int((now - timedelta(hours=1)).timestamp())
 
-        age = urgency.urgency_age(created_seconds, now_seconds)
-        recent = urgency.urgency_recent(modified_seconds, now_seconds)
+        def weights_for(modified):
+            return urgency.from_args_and_weights(
+                now=now_seconds,
+                created=created_seconds,
+                modified=modified,
+                due=None,
+                extent=0,
+                priority_level=None,
+                description=False,
+                jobs=False,
+                pinned=False,
+            )[2]
 
-        assert age == urgency.urgency_age(created_seconds, now_seconds)
-        assert recent == urgency.urgency_recent(modified_seconds, now_seconds)
-        assert age != urgency.urgency_age(modified_seconds, now_seconds)
-        assert recent != urgency.urgency_recent(created_seconds, now_seconds)
+        stale = weights_for(stale_seconds)
+        touched = weights_for(touched_seconds)
 
-        _, _, weights = urgency.from_args_and_weights(
-            now=now_seconds,
-            created=created_seconds,
-            modified=modified_seconds,
-            due=None,
-            extent=0,
-            priority_level=0,
-            description=False,
-            jobs=False,
-            pinned=False,
-        )
-
-    assert weights["age"] == age
-    assert weights["recent"] == recent
-    assert weights["age"] != urgency.urgency_age(modified_seconds, now_seconds)
-    assert weights["recent"] != urgency.urgency_recent(created_seconds, now_seconds)
+    # Untouched for 60 days: age wins, measured from modified, not created.
+    assert stale["age"] == urgency.urgency_age(stale_seconds, now_seconds)
+    assert stale["age"] != urgency.urgency_age(created_seconds, now_seconds)
+    assert stale["recent"] == 0
+    # Just touched: recent wins and age no longer counts.
+    assert touched["recent"] == urgency.urgency_recent(touched_seconds, now_seconds)
+    assert touched["recent"] > 0
+    assert touched["age"] == 0
 
 
 def test_urgency_scheduled_tasks_use_scheduled_primary_channel_when_stronger(
@@ -377,13 +381,14 @@ def test_urgency_prioritized_unscheduled_tasks_use_priority_primary_channel(
 def test_urgency_unscheduled_unprioritized_tasks_use_stronger_inactivity_component(
     isolated_env, freeze_at
 ):
+    """README 2.13: without a due date or priority, primary = max(age, recent)."""
     urgency = UrgencyComputer(isolated_env)
 
     with freeze_at("2025-01-11 12:00:00"):
         now = datetime.now()
         now_seconds = int(now.timestamp())
         created_seconds = int((now - timedelta(days=180)).timestamp())
-        modified_seconds = int((now - timedelta(hours=1)).timestamp())
+        modified_seconds = int((now - timedelta(days=90)).timestamp())
 
         _, _, weights = urgency.from_args_and_weights(
             now=now_seconds,
@@ -396,11 +401,14 @@ def test_urgency_unscheduled_unprioritized_tasks_use_stronger_inactivity_compone
             jobs=False,
             pinned=False,
         )
+        age = urgency.urgency_age(modified_seconds, now_seconds)
+        recent = urgency.urgency_recent(modified_seconds, now_seconds)
 
+    assert age > recent
     assert weights["due"] == 0
     assert weights["pastdue"] == 0
     assert weights["priority"] == 0
-    assert weights["age"] == urgency.urgency_age(created_seconds, now_seconds)
+    assert weights["age"] == age
     assert weights["recent"] == 0
 
 
@@ -414,7 +422,7 @@ def test_undefined_alert_command_fails_parse(item_factory):
     assert "0m: x" not in item.alerts
 
 
-def test_urgency_scheduled_and_prioritized_task_uses_stronger_primary_contribution(
+def test_urgency_due_date_trumps_priority(
     isolated_env, freeze_at
 ):
     urgency = UrgencyComputer(isolated_env)
@@ -426,7 +434,7 @@ def test_urgency_scheduled_and_prioritized_task_uses_stronger_primary_contributi
         modified_seconds = int((now - timedelta(hours=1)).timestamp())
 
         due_soon_seconds = int((now + timedelta(days=1)).timestamp())
-        _, _, scheduled_dominant_weights = urgency.from_args_and_weights(
+        _, _, due_soon_weights = urgency.from_args_and_weights(
             now=now_seconds,
             created=created_seconds,
             modified=modified_seconds,
@@ -439,7 +447,7 @@ def test_urgency_scheduled_and_prioritized_task_uses_stronger_primary_contributi
         )
 
         far_future_seconds = int((now + timedelta(days=30)).timestamp())
-        _, _, priority_dominant_weights = urgency.from_args_and_weights(
+        _, _, far_due_weights = urgency.from_args_and_weights(
             now=now_seconds,
             created=created_seconds,
             modified=modified_seconds,
@@ -451,14 +459,16 @@ def test_urgency_scheduled_and_prioritized_task_uses_stronger_primary_contributi
             pinned=False,
         )
 
-    assert scheduled_dominant_weights["due"] > 0
-    assert scheduled_dominant_weights["pastdue"] == 0
-    assert scheduled_dominant_weights["priority"] == 0
-    assert scheduled_dominant_weights["age"] == 0
-    assert scheduled_dominant_weights["recent"] == 0
+    assert due_soon_weights["due"] > 0
+    assert due_soon_weights["pastdue"] == 0
+    assert due_soon_weights["priority"] == 0
+    assert due_soon_weights["age"] == 0
+    assert due_soon_weights["recent"] == 0
 
-    assert priority_dominant_weights["due"] == 0
-    assert priority_dominant_weights["pastdue"] == 0
-    assert priority_dominant_weights["priority"] == urgency.urgency_priority(1)
-    assert priority_dominant_weights["age"] == 0
-    assert priority_dominant_weights["recent"] == 0
+    # README 2.13: a due date trumps priority entirely, even when the due
+    # window hasn't opened yet; the task sits low until it does.
+    assert far_due_weights["due"] == 0
+    assert far_due_weights["pastdue"] == 0
+    assert far_due_weights["priority"] == 0
+    assert far_due_weights["age"] == 0
+    assert far_due_weights["recent"] == 0

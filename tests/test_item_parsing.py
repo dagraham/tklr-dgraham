@@ -348,6 +348,8 @@ class TestUseLookup:
         assert item.use_id is not None
 
     def test_unknown_use_suggests(self, item_factory, use_factory):
+        """An unknown use is accepted with a "first use" warning, and the
+        existing uses it could mean are offered as suggestions."""
         use_factory("Jones, Robert")
         use_factory("Jordan, Alex")
         use_factory("John, Sam")
@@ -355,12 +357,16 @@ class TestUseLookup:
 
         item = item_factory("- phoned client @u J")
 
-        assert not item.parse_ok
-        assert item.last_result
-        assert "Matching entries:" in (item.last_result[1] or "")
-        assert "Jones, Robert" in (item.last_result[1] or "")
-        assert "Jordan, Alex" in (item.last_result[1] or "")
-        assert "..." in (item.last_result[1] or "")
+        assert item.parse_ok, item.parse_message
+        assert item.use == "J"
+        assert item.use_id is None
+        assert any("first use of 'J'" in m for m in item.messages)
+        u_token = next(
+            t for t in item.relative_tokens if t.get("t") == "@" and t.get("k") == "u"
+        )
+        suggestions = u_token.get("_matches") or []
+        assert "Jones, Robert" in suggestions
+        assert "Jordan, Alex" in suggestions
 
 
 @pytest.mark.unit
