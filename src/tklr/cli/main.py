@@ -22,7 +22,7 @@ from rich.text import Text
 from tklr.controller import Controller
 from tklr.item import Item
 from tklr.migration import MIGRATION_ITEM_TYPES, migrate_etm_directory
-from tklr.model import DatabaseManager, td_str_to_seconds
+from tklr.model import DatabaseManager, close_all_databases, td_str_to_seconds
 from tklr.query import QueryError
 from tklr.shared import (
     TYPE_TO_COLOR,
@@ -100,6 +100,7 @@ def ensure_database(db_path: str, env: TklrEnvironment):
         )
         dbm = DatabaseManager(db_path, env)
         dbm.setup_database()
+        dbm.close()
 
 
 def format_tokens(tokens, width=80):
@@ -288,6 +289,8 @@ def cli(ctx, home, verbose):
 
     env.ensure(init_config=True, init_db_fn=lambda path: ensure_database(path, env))
     env.load_config()
+    # Close every database connection the command opened when it finishes.
+    ctx.call_on_close(close_all_databases)
 
     ctx.ensure_object(dict)
     ctx.obj["ENV"] = env

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import difflib
 import hashlib
+import contextlib
+import weakref
 import json
 import os
 import re
@@ -1140,6 +1142,16 @@ class UrgencyComputer:
 DB_LOGIC_VERSION = 3  # 2: Urgency.visible_from; 3: keep repeating-task anchor
 
 
+# DatabaseManagers with an open connection, so a short-lived process (a CLI
+# command) can close them all when it is done: close_all_databases().
+_OPEN_MANAGERS: "weakref.WeakSet[DatabaseManager]" = weakref.WeakSet()
+
+
+def close_all_databases() -> None:
+    for manager in list(_OPEN_MANAGERS):
+        manager.close()
+
+
 class DatabaseManager:
     def __init__(
         self,
@@ -1159,6 +1171,7 @@ class DatabaseManager:
             os.remove(self.db_path)
 
         self.conn = sqlite3.connect(self.db_path)
+        _OPEN_MANAGERS.add(self)
         try:
             self.conn.execute("PRAGMA busy_timeout = 5000")
         except sqlite3.OperationalError:
@@ -2122,6 +2135,19 @@ class DatabaseManager:
 
         self.commit()
 
+    def close(self) -> None:
+        """Commit anything pending and close the connection (safe to repeat)."""
+        conn = getattr(self, "conn", None)
+        if conn is None:
+            return
+        try:
+            conn.commit()
+        except sqlite3.Error:
+            pass
+        conn.close()
+        self.conn = None
+        _OPEN_MANAGERS.discard(self)
+
     def backup_to(self, dest_db: Path) -> Path:
         """
         Create a consistent SQLite snapshot of the current database at dest_db.
@@ -2135,8 +2161,9 @@ class DatabaseManager:
         # Ensure we copy a committed state
         self.commit()
 
-        # Copy using SQLite's backup API
-        with sqlite3.connect(str(tmp)) as dst:
+        # Copy using SQLite's backup API. A sqlite3 connection's own `with`
+        # only commits; closing() is what closes it.
+        with contextlib.closing(sqlite3.connect(str(tmp))) as dst:
             self.conn.backup(dst)  # full backup
             # Tidy destination file only
             dst.execute("PRAGMA wal_checkpoint(TRUNCATE);")
