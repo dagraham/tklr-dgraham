@@ -1,5 +1,24 @@
 # Recent Changes
 
+## 1.1.3 — 2026-11-30
+
+Since 1.1.2:
+
+Why upgrade:
+- 0 additions, 0 fixes, 2 behavior changes.
+
+Changed:
+- Close SQLite connections: CLI commands and backups
+- Restore legacy priority names; commit derived tables after refresh
+
+Internal:
+- Update stale tests to current behaviour; suite fully green
+
+Technical:
+- 7 files changed, 157 insertions(+), 154 deletions(-)
+
+Note: 1.1.3: Fixes legacy priority names in config.toml, “database is locked” when using the CLI while another tklr process is running, and connections left open by CLI commands and backups. The test suite is now fully green.
+
 ## 1.1.2 — 2026-11-27
 
 Since 1.1.1:
@@ -27,18 +46,3 @@ Technical:
 - 2 files changed, 63 insertions(+), 2 deletions(-)
 
 Note: Fit long list lines to the window with an ellipsis, keeping flags
-
-## 1.1.0 — 2026-11-26
-
-Since 1.0.54:
-
-Why upgrade:
-- 1 additions, 0 fixes, 0 behavior changes.
-
-Added:
-- Add file-based colour themes with seven new built-in themes
-
-Technical:
-- 20 files changed, 1391 insertions(+), 532 deletions(-)
-
-Note: Themes: see README 2.17
