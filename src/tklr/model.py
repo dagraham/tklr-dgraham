@@ -2180,10 +2180,12 @@ class DatabaseManager:
         work_done |= self._maybe_refresh_busy_tables(force)
         work_done |= self._maybe_populate_urgency(today_key, schedule_version, force)
 
-        if self._get_state_value("logic_version") != DB_LOGIC_VERSION:
-            self._set_state_value("logic_version", DB_LOGIC_VERSION)
-            # Persist it, or every launch repeats the full rebuild.
-            self.conn.commit()
+        self._set_state_value("logic_version", DB_LOGIC_VERSION)
+        # Commit the derived tables and state written above. Left open, the
+        # transaction holds SQLite's write lock, so another process (e.g.
+        # `tklr add` while the UI runs) gets "database is locked". Uses
+        # conn.commit(), not self.commit(), so current_command isn't run.
+        self.conn.commit()
         # Leave after_save_needed alone: it means "run current_command" and
         # is cleared by Controller.consume_after_save_command(). Clearing it
         # here cancelled that run after every save (and at startup).

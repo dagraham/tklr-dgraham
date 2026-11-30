@@ -33,10 +33,11 @@ class PriorityConfig(RootModel[dict[str, float]]):
         "3": "third",
         "4": "fourth",
         "5": "fifth",
-        "high": "first",
-        "medim": "second",
-        "low": "third",
-        "none": "fourth",
+        # Names used before first..fifth (February 2026).
+        "next": "first",
+        "high": "second",
+        "medium": "third",
+        "low": "fourth",
         "someday": "fifth",
     }
 
