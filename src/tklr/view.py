@@ -4087,6 +4087,10 @@ class DynamicViewApp(App):
         "tasks": "action_show_tasks",
         "modified": "action_show_modified",
         "year": "action_show_year",
+        "next": "action_show_next",
+        "last": "action_show_last",
+        "tags": "action_show_tags",
+        "completions": "action_show_completions",
         # ...
     }
 
