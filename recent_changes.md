@@ -1,5 +1,18 @@
 # Recent Changes
 
+## 1.1.4 — 2026-12-11
+
+Since 1.1.3:
+
+Why upgrade:
+- 0 additions, 0 fixes, 1 behavior changes.
+
+Changed:
+- Refresh Later, Earlier, Hash-Tags and Completions views after actions
+
+Technical:
+- 1 file changed, 4 insertions(+)
+
 ## 1.1.3 — 2026-11-30
 
 Since 1.1.2:
@@ -31,18 +44,3 @@ Changed:
 
 Technical:
 - 1 file changed, 48 insertions(+), 11 deletions(-)
-
-## 1.1.1 — 2026-11-27
-
-Since 1.1.0:
-
-Why upgrade:
-- 0 additions, 0 fixes, 1 behavior changes.
-
-Changed:
-- Fit long list lines to the window with an ellipsis, keeping flags
-
-Technical:
-- 2 files changed, 63 insertions(+), 2 deletions(-)
-
-Note: Fit long list lines to the window with an ellipsis, keeping flags
